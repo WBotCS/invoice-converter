@@ -2,7 +2,7 @@
 
 Drop a scanned MLL timesheet PDF on the window; it makes one Excel invoice per
 timesheet, using `template.xlsx` for the layout, plus the employee label sheet
-(`MLL_LABELS_<invoice no>.docx`, laid out like `labels_template.docx` for the
+(`MLL_LABELS_<invoice no>.docx`, in the same order as the invoice, laid out like `labels_template.docx` for the
 sticker paper). Works on Mac and Windows.
 
 ## Names

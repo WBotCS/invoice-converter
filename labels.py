@@ -174,7 +174,8 @@ def fmt(v, blank_if_zero=False):
 # ------------------------------------------------------------------ people ---
 def label_people(groups):
     """One entry per employee across every timesheet in the PDF (someone on two
-    shifts gets one label with both added together), sorted by name."""
+    shifts gets one label with both added together), in the same order as the
+    invoice: timesheet by timesheet, row by row as on the PDF."""
     people = {}
     for g in groups:
         for e in g.get("data", {}).get("employees", []):
@@ -194,7 +195,7 @@ def label_people(groups):
             p = people.setdefault(_key(name), {"name": name, **{k: 0.0 for k in item}})
             for k, v in item.items():
                 p[k] += v
-    return sorted(people.values(), key=lambda p: _fold(p["name"]).lower())
+    return list(people.values())  # insertion order = invoice order
 
 
 # ---------------------------------------------------------- name matching ---
