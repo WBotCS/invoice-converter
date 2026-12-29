@@ -268,6 +268,7 @@ class Api:
             def progress(p, n):
                 self._window.evaluate_js(f"window.onProgress({p}, {n})")
             store = load_names()
+            store["fixes"] = {**lab.DEFAULT_FIXES, **store["fixes"]}
             known = lab.UW_NAMES + store["known"] + list(store["fixes"].values())
             groups = conv.read_pdf(pdf_path, template_path(), progress=progress, known_names=known)
         except Exception as e:

@@ -153,6 +153,17 @@ UW_NAMES = [
 ]
 
 
+# Names the scan is known to misread on UW timesheets -> how they're written.
+# Used like the fixes the user makes in the pop-up (theirs take priority).
+DEFAULT_FIXES = {
+    "Chet Charva": "Chet Charya",
+    "Dana Sokha": "Dang Sokha",
+    "Soy Seuna": "Soy Seung",
+    "Chay Srevieab": "Chay Sreyleab",
+    "Nop Junior Rona": "Nop Junior Rong",
+}
+
+
 # ---------------------------------------------------------------- numbers ---
 def z(v):
     return v or 0.0

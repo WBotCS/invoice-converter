@@ -5,6 +5,17 @@ timesheet, using `template.xlsx` for the layout, plus the employee label sheet
 (`MLL_LABELS_<invoice no>.docx`, in the same order as the invoice, laid out like `labels_template.docx` for the
 sticker paper). Works on Mac and Windows.
 
+## Misread numbers
+
+After reading the PDF the app repairs two kinds of misreads, using the PDF's own
+numbers, and lists what it changed with the invoice's warnings:
+
+- **Total Pay cut off or faint** (850.54 read as 85.54): when the rest of the row
+  adds up, Total Pay = Straight Time + OT pay.
+- **Unreadable cells** (shaded or smudged): if only one row doesn't add up, its
+  missing amounts are filled from what the TOTALS row says each column is short by,
+  and kept only if the row then adds up.
+
 ## Names
 
 Names come from the PDF as the scan reads them; the app never swaps in a

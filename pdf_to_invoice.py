@@ -926,14 +926,92 @@ def confirm_check_columns(employees, totals):
                 e[k] = round(calc[k](e), 2)
 
 
+HOUR_COLS = ["reg", "sick", "holiday", "adj_hrs", "ot_half_hrs"]
+PAY_COLS = ["pcs", "reg_pay", "bonus", "misc", "straight", "adj_amt", "adj_ot", "ot_pay", "total"]
+FILL_COLS = ["reg", "sick", "holiday", "ot_half_hrs", "pcs", "reg_pay", "bonus", "misc", "straight", "ot_pay"]
+LABELS = {"reg": "Reg Hrs", "sick": "Sick", "holiday": "Holiday", "ot_half_hrs": "OT Hrs", "pcs": "PCS Work",
+          "reg_pay": "Reg Pay", "bonus": "Bonus", "misc": "Misc", "straight": "Straight Time", "ot_pay": "OT Pay"}
+
+
+def _core_ok(v):
+    """Reg pay = hours x rate, and Straight Time = PCS + Reg pay + Bonus + Misc."""
+    bill = v.get("bill") or 15.0
+    hrs = z(v.get("reg")) + z(v.get("sick")) + z(v.get("holiday"))
+    if v.get("reg_pay") is not None and abs(hrs * bill - v["reg_pay"]) > TOL:
+        return False
+    st = z(v.get("pcs")) + z(v.get("reg_pay")) + z(v.get("bonus")) + z(v.get("misc"))
+    return v.get("straight") is None or abs(st - v["straight"]) <= TOL
+
+
+def repair_rows(employees, totals):
+    """Fix the two kinds of misreads the scans produce, using the PDF's own
+    numbers, and say what was changed (shown with the invoice's warnings).
+
+    1. Unreadable cells (shaded or smudged: missing, or nonsense like
+       72000720): if only one row on the timesheet doesn't add up, its missing
+       amounts are what the TOTALS row says the column is short by. Kept only
+       if the row then adds up.
+    2. Total Pay cut off or faint (850.54 read as 85.54): when the rest of the
+       row adds up, Total Pay = Straight Time + Adj + OT pay."""
+    notes = []
+    # nonsense values -> unreadable
+    marked = set()
+    for i, e in enumerate(employees):
+        for k in HOUR_COLS + PAY_COLS + ["total_hrs"]:
+            v = e.get(k)
+            if v is not None and (v < 0 or v > (120 if k in HOUR_COLS + ["total_hrs"] else 15000)):
+                e[k] = None
+                if k != "total_hrs":
+                    marked.add(i)
+
+    # 1. fill from the TOTALS row
+    suspects = [i for i, e in enumerate(employees) if i in marked or not _core_ok(e)]
+    if totals and len(suspects) == 1:
+        i = suspects[0]
+        e = employees[i]
+        before = {k: e.get(k) for k in FILL_COLS}
+        filled = {}
+        for k in FILL_COLS:
+            if totals.get(k) is None:
+                continue
+            short = round(totals[k] - sum(z(x.get(k)) for x in employees), 2)
+            # only cells that couldn't be read; a few cents short is the PDF's own rounding
+            if e.get(k) is None and short > 0.05:
+                e[k] = short
+                filled[k] = short
+        if filled and _core_ok(e) and e.get("straight") is not None:
+            notes.append(f"Row {i + 1} ({e['name']}): couldn't read " + ", ".join(LABELS[k] for k in filled)
+                         + " on the scan (shaded or smudged?); filled from the PDF's TOTALS row: "
+                         + ", ".join(f"{LABELS[k]} {v:,.2f}" for k, v in filled.items()) + ". Check this row.")
+        else:
+            e.update(before)
+
+    # 2. Total Pay from the row's own numbers
+    fixed = []
+    for i, e in enumerate(employees):
+        if e.get("straight") is None or not _core_ok(e):
+            continue
+        calc = round(z(e.get("straight")) + z(e.get("adj_amt")) + z(e.get("adj_ot")) + z(e.get("ot_pay")), 2)
+        if e.get("total") is None or abs(calc - e["total"]) > TOL:
+            fixed.append(f"{e['name']} {calc:,.2f}")
+            e["total"] = calc
+    if fixed:
+        notes.append(f"Total Pay was unclear on the scan for {len(fixed)} row{'s' if len(fixed) > 1 else ''} "
+                     "(cut off or faint); used Straight Time + OT pay instead: " + "; ".join(fixed))
+    return notes
+
+
 def combine(pages_data):
     """Merge the pages of one timesheet into a single data dict."""
     first = pages_data[0]
     closing = next((d for d in reversed(pages_data) if d["has_totals"]), None)
     employees = [e for d in pages_data for e in d["employees"]]
+    repairs = []
     if closing:
         confirm_check_columns(employees, closing["totals"])
+    repairs = repair_rows(employees, closing["totals"] if closing else {})
     return {
+        "repairs": repairs,
         "employees": employees,
         "totals": closing["totals"] if closing else {},
         "week_end": next((d["week_end"] for d in pages_data if d["week_end"]), None),
@@ -1002,7 +1080,7 @@ def write_invoices(groups, template, invoice_no, out_dir, invoice_date=None, wee
                 out = unique_path(out)
             grand = build_invoice(template, out, data, inv_no, invoice_date, week_end)
             k += 1
-            issues = check(data, name_notes=check_names)
+            issues = list(data.get("repairs", [])) + check(data, name_notes=check_names)
             due = data["total_due"]
             # rounding: the PDF adds hidden decimals, so allow a few cents when every row checks out
             rows_ok = all(not row_problems(e) for e in data["employees"])
